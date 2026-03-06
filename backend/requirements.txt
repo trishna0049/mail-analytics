@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+motor
+pymongo
+transformers
+spacy
+sentence-transformers
+google-auth-oauthlib
+google-api-python-client
+python-jose
+passlib
+celery
+redis
+python-dotenv
+pydantic-settings
+torch
