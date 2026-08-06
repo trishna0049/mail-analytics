@@ -1,49 +1,57 @@
 import { useState } from 'react';
 import { emailsApi } from '../services/api';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext';
 import { Zap, CheckCircle, Loader } from 'lucide-react';
 
-const USER_ID = 'user-001';
-
-const SAMPLE_THREADS = [
-  {
-    thread_id: 'thread-001', user_id: USER_ID,
-    messages: [{
-      id: 'msg-001', thread_id: 'thread-001',
-      sender: 'sarah@company.com', recipients: ['team@company.com'],
-      subject: 'Marketing Campaign - Action Required',
-      body: 'Hi team,\n\nWe need to finalize the Q2 marketing campaign by Friday. Alex please send the proposal by tomorrow. John, can you review the budget and approve it ASAP?\n\nWe decided to go with the digital-first approach. The campaign launch is scheduled for next Monday.\n\nThis is urgent - client is waiting.\n\nBest, Sarah',
-      timestamp: new Date().toISOString()
-    }],
-    processed: false, decisions: [], questions: []
-  },
-  {
-    thread_id: 'thread-002', user_id: USER_ID,
-    messages: [{
-      id: 'msg-002', thread_id: 'thread-002',
-      sender: 'mike@company.com', recipients: ['dev@company.com'],
-      subject: 'Sprint Planning Meeting',
-      body: 'Hey team,\n\nLet\'s schedule a zoom meeting for sprint planning. Can everyone join on Tuesday at 2pm?\n\nPlease review the backlog before the meeting. We need to complete the authentication module by end of week.\n\nWho is available? Is the API integration done?\n\nThanks, Mike',
-      timestamp: new Date().toISOString()
-    }],
-    processed: false, decisions: [], questions: []
-  },
-  {
-    thread_id: 'thread-003', user_id: USER_ID,
-    messages: [{
-      id: 'msg-003', thread_id: 'thread-003',
-      sender: 'ceo@company.com', recipients: ['all@company.com'],
-      subject: 'Q1 Report - Please Review',
-      body: 'All,\n\nPlease find attached the Q1 report. Finance team, prepare the summary presentation by end of day.\n\nWe agreed to expand to 3 new markets in Q2. Lisa will coordinate the market research.\n\nLet me know if you have any questions.\n\nRegards',
-      timestamp: new Date().toISOString()
-    }],
-    processed: false, decisions: [], questions: []
-  }
-];
+const SAMPLE_THREADS = (userId: string) => {
+  const timestamp = Date.now();
+  return [
+    {
+      thread_id: `thread-001-${timestamp}`, user_id: userId,
+      messages: [{
+        id: `msg-001-${timestamp}`, thread_id: `thread-001-${timestamp}`,
+        sender: 'sarah@company.com', recipients: ['team@company.com'],
+        subject: 'Marketing Campaign - Action Required',
+        body: 'Hi team,\n\nWe need to finalize the Q2 marketing campaign by Friday. Alex please send the proposal by tomorrow. John, can you review the budget and approve it ASAP?\n\nWe decided to go with the digital-first approach. The campaign launch is scheduled for next Monday.\n\nThis is urgent - client is waiting.\n\nBest, Sarah',
+        timestamp: new Date().toISOString()
+      }],
+      priority: 'urgent',
+      processed: false, decisions: [], questions: [], is_meeting: false, created_at: new Date().toISOString()
+    },
+    {
+      thread_id: `thread-002-${timestamp}`, user_id: userId,
+      messages: [{
+        id: `msg-002-${timestamp}`, thread_id: `thread-002-${timestamp}`,
+        sender: 'mike@company.com', recipients: ['dev@company.com'],
+        subject: 'Sprint Planning Meeting',
+        body: 'Hey team,\n\nLet\'s schedule a zoom meeting for sprint planning. Can everyone join on Tuesday at 2pm?\n\nPlease review the backlog before the meeting. We need to complete the authentication module by end of week.\n\nWho is available? Is the API integration done?\n\nThanks, Mike',
+        timestamp: new Date().toISOString()
+      }],
+      priority: 'important',
+      processed: false, decisions: [], questions: [], is_meeting: true, created_at: new Date().toISOString()
+    },
+    {
+      thread_id: `thread-003-${timestamp}`, user_id: userId,
+      messages: [{
+        id: `msg-003-${timestamp}`, thread_id: `thread-003-${timestamp}`,
+        sender: 'ceo@company.com', recipients: ['all@company.com'],
+        subject: 'Q1 Report - Please Review',
+        body: 'All,\n\nPlease find attached the Q1 report. Finance team, prepare the summary presentation by end of day.\n\nWe agreed to expand to 3 new markets in Q2. Lisa will coordinate the market research.\n\nLet me know if you have any questions.\n\nRegards',
+        timestamp: new Date().toISOString()
+      }],
+      priority: 'informational',
+      processed: false, decisions: [], questions: [], is_meeting: false, created_at: new Date().toISOString()
+    }
+  ];
+};
 
 export default function Demo() {
+  const { user } = useAuth();
   const [status, setStatus] = useState<Record<string, string>>({});
   const queryClient = useQueryClient();
+
+  const sampleThreads = SAMPLE_THREADS(user?.user_id || 'user-001');
 
   const addThread = async (thread: any) => {
     setStatus(s => ({ ...s, [thread.thread_id]: 'adding' }));
@@ -52,11 +60,13 @@ export default function Demo() {
       setStatus(s => ({ ...s, [thread.thread_id]: 'added' }));
       queryClient.invalidateQueries({ queryKey: ['threads'] });
     } catch (e: any) {
+      console.error('Error adding thread:', e);
       setStatus(s => ({ ...s, [thread.thread_id]: 'error' }));
+      alert(`Error adding thread: ${e.response?.data?.detail || e.message}`);
     }
   };
 
-  const addAll = async () => { for (const t of SAMPLE_THREADS) await addThread(t); };
+  const addAll = async () => { for (const t of sampleThreads) await addThread(t); };
 
   return (
     <div className="p-6">
@@ -78,7 +88,7 @@ export default function Demo() {
         <Zap size={14} /> Add All Sample Threads
       </button>
       <div className="space-y-4">
-        {SAMPLE_THREADS.map(thread => (
+        {sampleThreads.map(thread => (
           <div key={thread.thread_id} className="bg-white rounded-xl border border-gray-200 p-4">
             <div className="flex items-start justify-between">
               <div className="flex-1">

@@ -7,6 +7,7 @@ import ThreadView from './pages/ThreadView';
 import Search from './pages/Search';
 import Demo from './pages/Demo';
 import Login from './pages/Login';
+import AuthCallback from './pages/AuthCallback';
 import { Mail, CheckSquare, Search as SearchIcon, LayoutDashboard, Zap, LogOut } from 'lucide-react';
 
 const queryClient = new QueryClient();
@@ -91,7 +92,10 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <AppLayout />
+          <Routes>
+            <Route path="/auth/callback" element={<AuthCallback />} />
+            <Route path="*" element={<AppLayout />} />
+          </Routes>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

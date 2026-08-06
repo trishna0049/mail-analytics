@@ -2,9 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { emailsApi } from '../services/api';
 import { EmailThread } from '../services/types';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { AlertCircle, Star, Info, Mail, CheckCircle, Clock } from 'lucide-react';
-
-const USER_ID = 'user-001';
 
 const priorityConfig: Record<string, { color: string }> = {
   urgent: { color: 'bg-red-100 text-red-700 border-red-200' },
@@ -13,9 +12,12 @@ const priorityConfig: Record<string, { color: string }> = {
 };
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  
   const { data: threads = [], isLoading } = useQuery({
-    queryKey: ['threads', USER_ID],
-    queryFn: () => emailsApi.getThreads(USER_ID).then(r => r.data),
+    queryKey: ['threads', user?.user_id],
+    queryFn: () => user?.user_id ? emailsApi.getThreads(user.user_id).then(r => r.data) : Promise.resolve([]),
+    enabled: !!user?.user_id,
   });
 
   const urgent = threads.filter((t: EmailThread) => t.priority === 'urgent');

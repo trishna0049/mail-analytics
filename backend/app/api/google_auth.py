@@ -66,7 +66,7 @@ async def google_callback(request: Request):
         })
 
         # Redirect to frontend with token
-        frontend_url = f"http://localhost:3000/auth/callback?token={jwt_token}&user_id={user_id}&name={name}&email={email}"
+        frontend_url = f"http://localhost:3001/auth/callback?token={jwt_token}&user_id={user_id}&name={name}&email={email}"
         return RedirectResponse(url=frontend_url)
 
     except Exception as e:
