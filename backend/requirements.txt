@@ -9,6 +9,7 @@ google-auth-oauthlib
 google-api-python-client
 python-jose
 passlib
+bcrypt==4.0.1
 celery
 redis
 python-dotenv
@@ -17,3 +18,4 @@ torch
 itsdangerous
 authlib
 python-multipart
+pytest

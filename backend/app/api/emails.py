@@ -38,5 +38,10 @@ async def process_email_thread(thread_id: str, user_id: str):
     thread = await db.threads.find_one({"thread_id": thread_id})
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
-    result = await process_thread(thread_id, user_id, thread.get("messages", []))
+    result = await process_thread(
+        thread_id,
+        user_id,
+        thread.get("messages", []),
+        thread.get("subject", "")
+    )
     return {"message": "Thread processed", "result": result}
