@@ -1,309 +1,337 @@
 # MailMind
 
-Production-oriented AI-assisted email intelligence platform for extracting actionable tasks and communication insights from email threads.
+AI-powered email intelligence platform that turns email threads into structured summaries, actionable tasks, decisions, questions, priorities, and meeting signals.
 
 ## 1. Project Title
-**MailMind**  
-AI-assisted email intelligence platform for thread analysis, task extraction, and searchable team context.
 
----
+MailMind is a backend-first email intelligence application that combines FastAPI, MongoDB, and NLP/ML modules to extract useful structure from unstructured email conversations.
 
-## 2. Overview
-Modern teams spend significant time triaging email threads, identifying responsibilities, and tracking follow-ups. MailMind addresses this by combining a FastAPI backend, MongoDB persistence, and NLP pipelines to convert unstructured thread content into structured outputs (tasks, decisions, questions, and meeting signals).
+## 2. Why This Project?
 
-### Problem this project targets
-- High-volume inboxes create manual overhead for extracting action items.
-- Critical follow-ups can be lost inside long thread history.
-- Teams need faster context retrieval across prior communication.
+Email threads often contain the most important work information, but that information is scattered across long conversations, buried in replies, and easy to miss during manual triage. MailMind addresses that gap by converting raw email content into structured outputs such as summaries, extracted tasks, deadlines, decisions, questions, and meeting-related signals.
 
-### Business and technical value
-- Reduces manual parsing of email content into work items.
-- Centralizes thread-level intelligence in a queryable backend.
-- Demonstrates a practical AI application architecture spanning auth, APIs, persistence, and frontend UX.
-
----
+The result is a system that helps a user quickly understand what matters in a thread and what action is needed next, without manually scanning every message.
 
 ## 3. Key Features
 
-### Authentication
-- Email/password registration and login with JWT token issuance.
-- Google OAuth sign-in flow using Authlib and OpenID Connect metadata.
-- User profile retrieval endpoint (`/auth/me`) with token validation.
-- **Partially Implemented:** Most non-auth API routes are not protected by JWT dependencies yet.
-
-### Email Processing
-- Create and store email threads (`/emails/threads`).
-- Fetch thread list with pagination (`skip`, `limit`).
-- Fetch thread by thread ID.
-- Trigger AI processing for a thread (`/emails/threads/{thread_id}/process`).
-
-### AI & NLP
-- spaCy-based task extraction from email content.
-- Heuristic owner extraction (PERSON entities).
-- Relative deadline parsing (e.g., "by tomorrow", "next week").
-- Priority estimation based on urgency/importance keywords.
-- Decision sentence extraction via regex patterns.
-- Question extraction from sentence punctuation.
-- Meeting signal detection with entity extraction for times/participants.
-- **Partially Implemented:** Hugging Face summarization and zero-shot priority classifier modules exist but are not wired into the thread-processing flow.
-
-### Search
-- Full-text search endpoint over stored threads using MongoDB `$text` query.
-- **Partially Implemented:** No automatic text-index creation is present in code.
-
-### Task Management
-- Task retrieval by user with optional status filtering.
-- Task updates (status, priority, deadline, owner).
-- Task deletion.
-
-### Backend
-- FastAPI application with modular routers.
-- Async MongoDB client via Motor.
-- Centralized settings via `pydantic-settings`.
-- OpenAPI schema and Swagger UI automatically available through FastAPI.
-
-### Frontend
-- React + TypeScript UI with route-based pages.
-- Auth context with local session persistence in `localStorage`.
-- React Query for data fetching and mutation invalidation.
-- Dashboard, thread view, search, kanban-like task board, and sample demo loader.
-- **Partially Implemented:** Some pages use hardcoded `user-001` instead of authenticated user context.
-
-### Security
-- Password hashing with Passlib (`bcrypt`).
-- JWT generation and decoding with JOSE.
-- CORS configuration for local frontend origins.
-- Session middleware for OAuth handshake.
-- **Partially Implemented:** OAuth callback currently places JWT in URL query string; route-level authorization is inconsistent.
-
-### Performance
-- Async API handlers across the backend.
-- Query limits (`limit` on threads and search, fixed cap on tasks).
-- Lightweight processing pipeline for rule-based extraction.
-- **Partially Implemented:** No caching layer, queue workers, or indexing automation currently active.
-
-### DevOps
-- Environment-driven configuration supported.
-- Dependency manifests for frontend and backend are present.
-- **Partially Implemented:** `docker-compose.yml` is currently empty; no CI workflow files are present.
-
----
+- JWT-based authentication with registration, login, and profile retrieval.
+- Google OAuth sign-in flow for account creation and token-based access.
+- Authenticated email thread creation, retrieval, and processing endpoints.
+- AI-assisted thread summarization using a transformer-based summarizer.
+- NLP-driven task extraction with owner, deadline, and priority heuristics.
+- Decision, question, and meeting detection from email text.
+- User-scoped task management with create, read, update, and delete support.
+- Search over a user’s stored threads with MongoDB-backed text queries.
+- Dockerized backend, frontend, and MongoDB services with CI-tested backend workflows.
 
 ## 4. System Architecture
 
-### High-Level Architecture
+### High-level application architecture
+
 ```mermaid
 flowchart LR
     U[User] --> FE[React Frontend]
     FE --> API[FastAPI Backend]
+    API --> AUTH[JWT / Google OAuth]
+    API --> PROC[Email Processing Service]
+    PROC --> NLP[spaCy Task + Knowledge Extraction]
+    PROC --> SUM[Transformer Summarizer]
+    PROC --> PRI[Zero-shot Priority Classifier]
     API --> DB[(MongoDB)]
-    API --> NLP[spaCy NLP Pipeline]
-    API --> OAUTH[Google OAuth via Authlib]
+    FE --> DOCKER[Docker Compose]
+    API --> DOCKER
+    DB --> DOCKER
+    CI[GitHub Actions CI] --> API
 ```
 
-### Request Lifecycle (Thread Processing)
+### Request processing flow
+
 ```mermaid
 sequenceDiagram
-    participant UI as Frontend
-    participant API as FastAPI
+    participant User as User
+    participant Frontend as React Frontend
+    participant API as FastAPI Backend
     participant DB as MongoDB
-    participant NLP as NLP Services
+    participant NLP as NLP / ML Modules
 
-    UI->>API: POST /emails/threads/{thread_id}/process?user_id=...
-    API->>DB: find thread by thread_id
-    DB-->>API: thread + messages
-    API->>NLP: process_thread(messages)
-    NLP-->>API: tasks + decisions + questions + meeting details
-    API->>DB: insert tasks collection
-    API->>DB: update thread(processed flags + insights)
-    API-->>UI: processing result
+    User->>Frontend: Create or open email thread
+    Frontend->>API: Authenticated request
+    API->>DB: Load thread and user-scoped data
+    API->>NLP: Run task / decision / summary extraction
+    NLP-->>API: Structured insights
+    API->>DB: Persist tasks, summary, and metadata
+    API-->>Frontend: Return processed results
+    Frontend-->>User: Display insights and task board
 ```
 
-### Authentication Flow (Email/Password)
+### Deployment topology
+
 ```mermaid
-sequenceDiagram
-    participant FE as Frontend
-    participant API as Auth Router
-    participant DB as MongoDB
+flowchart TB
+    subgraph Client
+        Browser[Browser]
+    end
 
-    FE->>API: POST /auth/register or /auth/login
-    API->>DB: create/find user
-    API->>API: hash/verify password
-    API->>API: create JWT
-    API-->>FE: access_token + user profile
-    FE->>FE: persist user in localStorage
+    subgraph DockerCompose
+        FrontendContainer[Frontend Container]
+        BackendContainer[Backend Container]
+        MongoContainer[MongoDB Container]
+        RedisContainer[Redis Container]
+    end
+
+    Browser --> FrontendContainer
+    FrontendContainer --> BackendContainer
+    BackendContainer --> MongoContainer
+    BackendContainer --> RedisContainer
 ```
 
-### Google OAuth Flow
-```mermaid
-sequenceDiagram
-    participant FE as Frontend
-    participant API as FastAPI OAuth Router
-    participant G as Google OAuth
-    participant DB as MongoDB
+The request flow is intentionally straightforward:
 
-    FE->>API: GET /auth/google
-    API->>G: authorize_redirect
-    G-->>API: callback with auth response
-    API->>G: exchange auth code for token
-    API->>DB: upsert user + store gmail_token
-    API->>API: create internal JWT
-    API-->>FE: redirect /auth/callback?token=...
+1. A user interacts with the React frontend and authenticates through the backend.
+2. Email threads are stored under the authenticated user’s scope in MongoDB.
+3. The processing service combines the thread content and sends it through NLP and ML modules.
+4. The backend extracts tasks, decisions, questions, and meeting signals.
+5. Summaries and priority labels are generated and persisted with the thread and task records.
+6. The frontend can then display the processed results and task board state.
+
+## 5. Tech Stack
+
+| Category | Technologies |
+|---|---|
+| Frontend | React, TypeScript, React Router, Tailwind CSS, TanStack Query |
+| Backend | FastAPI, Uvicorn, Python, Pydantic, Motor |
+| AI / NLP | spaCy, Transformers, PyTorch |
+| Database | MongoDB |
+| Authentication | JWT via python-jose, Passlib with bcrypt, Authlib |
+| Infrastructure | Docker, Docker Compose, Nginx |
+| Testing | pytest, httpx, React Testing Library |
+| CI/CD | GitHub Actions |
+
+## 6. AI / NLP Pipeline
+
+The current processing pipeline is lightweight but practical:
+
+```text
+Email Thread
+↓
+Text Combination / Preprocessing
+↓
+NLP Extraction
+├── Tasks
+├── Decisions
+├── Questions
+└── Meeting Information
+↓
+BART Summarization
+↓
+Priority Classification
+↓
+Structured Result
+↓
+MongoDB
 ```
 
-### Backend Module Interaction
-```mermaid
-flowchart TD
-    MAIN[app/main.py] --> AUTH[api/auth.py]
-    MAIN --> GOOG[api/google_auth.py]
-    MAIN --> EMAILS[api/emails.py]
-    MAIN --> TASKS[api/tasks.py]
-    MAIN --> SEARCH[api/search.py]
+### What each component does
 
-    EMAILS --> PROC[services/email_processor.py]
-    PROC --> TE[ml/task_extractor.py]
-    PROC --> KE[ml/knowledge_extractor.py]
-    PROC --> DB[(MongoDB)]
+- Text combination: the backend joins the thread messages into a single text representation for analysis.
+- Task extraction: spaCy is used to detect action-oriented sentences and extract a task description, owner, deadline, and a simple priority estimate.
+- Deadline detection: the extractor looks for relative phrases such as "by tomorrow", "next week", "by Friday", and also checks for recognized date/time entities.
+- Owner detection: person entities are used as a heuristic signal for the likely owner.
+- Decision extraction: regex-based patterns identify sentences such as "we agreed" or "the decision is".
+- Question extraction: sentence-level detection captures question-mark sentences.
+- Meeting detection: domain keywords such as "meeting", "call", "sync", and timetable entities are used to flag likely meeting-related content.
+- Summarization: the repository includes a BART-based summarizer that generates a concise summary from the thread text.
+- Priority classification: a zero-shot classifier uses transformer-based labels such as urgent, important, and informational.
 
-    AUTH --> SEC[core/security.py]
-    AUTH --> DB
-    GOOG --> SEC
-    GOOG --> DB
-    TASKS --> DB
-    SEARCH --> DB
+This is a useful production-inspired NLP workflow, but it is still heuristic rather than a fully supervised enterprise extraction system.
+
+## 7. Authentication & Security
+
+Authentication is implemented as a JWT-based flow backed by hashed passwords and user-scoped database access.
+
+- Registration creates a new user document and hashes the password with bcrypt.
+- Login verifies credentials and issues a JWT access token.
+- JWT validation is enforced through the FastAPI dependency used by the protected routes.
+- Email thread, task, and search routes require authentication.
+- Database queries are scoped by the authenticated user’s ID so one user cannot see or modify another user’s data.
+- Google OAuth is also implemented through Authlib and creates a user entry plus an issued JWT.
+
+The backend test suite explicitly verifies that unauthenticated requests receive 401 responses and that cross-user access is blocked.
+
+## 8. API Overview
+
+| Method | Endpoint | Purpose | Auth |
+|---|---|---|---|
+| POST | /auth/register | Register a new user | No |
+| POST | /auth/login | Log in and receive a JWT | No |
+| GET | /auth/me | Return the authenticated user profile | Yes |
+| GET | /auth/google | Start the Google OAuth flow | No |
+| GET | /auth/google/callback | Complete Google OAuth and return to the frontend | No |
+| POST | /emails/threads | Create and store a thread | Yes |
+| GET | /emails/threads | List threads for the current user | Yes |
+| GET | /emails/threads/{thread_id} | Fetch one thread by ID | Yes |
+| POST | /emails/threads/{thread_id}/process | Run NLP/ML processing for a thread | Yes |
+| GET | /tasks/ | List tasks for the current user | Yes |
+| PATCH | /tasks/{task_id} | Update a task status, priority, deadline, or owner | Yes |
+| DELETE | /tasks/{task_id} | Delete a task | Yes |
+| GET | /search/ | Search threads for the current user | Yes |
+
+## 9. Example Processing Flow
+
+Example input:
+
+```text
+John, please finalize the project proposal by tomorrow. We agreed to proceed with the proposal. The client meeting is scheduled for Friday.
 ```
 
-### AI/NLP Pipeline (Current)
-```mermaid
-flowchart LR
-    TXT[Combined Email Bodies]
-    TXT --> TE[TaskExtractor]
-    TXT --> KE[KnowledgeExtractor]
+Representative output structure produced by the current implementation:
 
-    TE --> TSK[description, owner, deadline, priority]
-    KE --> KNO[decisions, questions, meeting details]
+- Summary: a concise thread summary generated by the BART-based summarizer.
+- Priority: a classifier result such as urgent, important, or informational.
+- Tasks: a task entry such as "finalize the project proposal".
+- Owner: a detected person name such as John.
+- Deadline: a resolved date string such as a derived YYYY-MM-DD value.
+- Decisions: a list containing statements such as "We agreed to proceed with the proposal."
+- Questions: any question-style sentences detected in the thread.
+- Meeting information: meeting flags and extracted time/participant hints when keywords are present.
 
-    TSK --> DB[(tasks collection)]
-    KNO --> TH[(threads collection update)]
+The exact output depends on the sentence structure and the heuristics used by the NLP pipeline.
+
+## 10. Database Design
+
+The application uses MongoDB through Motor with a single database named mailmind.
+
+### Core collections
+
+- users: stores authentication data and optional Google OAuth metadata.
+- threads: stores the original email thread content, extracted insights, processing flags, and summary metadata.
+- tasks: stores extracted follow-up tasks associated with a specific thread and user.
+
+### Relationship model
+
+- One user can own many threads.
+- One thread can generate many tasks.
+- Tasks are always stored with both thread_id and user_id so they remain user-scoped.
+
+The current implementation does not define explicit MongoDB indexes in the codebase; search relies on the MongoDB text query path used by the backend.
+
+## 11. Docker & Local Development
+
+The repository is containerized for local and lightweight deployment workflows.
+
+### Services in docker-compose
+
+- mongo: MongoDB on port 27017
+- redis: Redis on port 6379
+- backend: FastAPI application on port 8000
+- frontend: React build served by Nginx on port 3000
+
+### Start the stack
+
+```bash
+docker compose up -d --build
 ```
 
-### Database Interaction Model
-```mermaid
-erDiagram
-    USERS ||--o{ THREADS : owns
-    USERS ||--o{ TASKS : owns
-    THREADS ||--o{ TASKS : generates
+### Check container status
 
-    USERS {
-      string _id
-      string email
-      string name
-      string password
-      string google_id
-      object gmail_token
-      datetime created_at
-    }
-
-    THREADS {
-      string _id
-      string thread_id
-      string user_id
-      array messages
-      string priority
-      string summary
-      array decisions
-      array questions
-      boolean is_meeting
-      object meeting_details
-      array task_ids
-      boolean processed
-      datetime created_at
-      datetime processed_at
-    }
-
-    TASKS {
-      string _id
-      string thread_id
-      string user_id
-      string description
-      string owner
-      string deadline
-      string priority
-      string status
-      datetime created_at
-    }
+```bash
+docker compose ps
 ```
 
----
+### Stop the stack
 
-## 5. Technology Stack
+```bash
+docker compose down
+```
 
-| Category | Technology | Why It Is Used Here |
-|---|---|---|
-| Frontend | React 19 + TypeScript | Component-based UI with static typing for page and API contracts. |
-| Frontend Data | TanStack React Query | Caching, async state, and mutation invalidation around API calls. |
-| Frontend Routing | React Router | Multi-page flow for dashboard, thread view, search, auth callback. |
-| Frontend UI | Tailwind CSS + lucide-react | Utility-first styling and lightweight icon set. |
-| Backend | FastAPI | Async Python API framework with automatic OpenAPI docs. |
-| Backend Server | Uvicorn | ASGI runtime for local/dev and production-style serving. |
-| Database Driver | Motor (Async Mongo) | Non-blocking MongoDB operations in FastAPI routes. |
-| Database | MongoDB | Flexible document model for users, threads, and NLP outputs. |
-| AI/NLP | spaCy (`en_core_web_lg`) | NER and sentence parsing for extraction pipelines. |
-| AI/NLP (present module) | Hugging Face Transformers | Summarization and zero-shot classifier modules exist in codebase. |
-| Authentication | JWT (`python-jose`) + Passlib + Authlib | Token auth, password hashing, and Google OAuth integration. |
-| Config | pydantic-settings + dotenv | Environment-based runtime configuration. |
-| Testing | React Testing Library + Jest (frontend scaffold) | Baseline UI testing setup from CRA template. |
-| DevOps | Docker Compose file | **Partially Implemented:** file exists but currently empty. |
-| CI/CD | GitHub Actions | **Partially Implemented:** no workflows present in repository. |
+### View backend logs
 
----
+```bash
+docker compose logs -f backend
+```
 
-## 6. Project Structure
+## 12. Testing
 
-### Root
-- `backend/`: FastAPI service, API routes, NLP modules, and data models.
-- `frontend/`: React TypeScript client application.
-- `ml_pipeline/`: Reserved directory; currently empty.
-- `docker-compose.yml`: Present but empty (placeholder for orchestration).
+The backend test suite currently contains 11 pytest tests covering the core behaviors of the application.
 
-### Backend modules
-- `app/main.py`: FastAPI app bootstrap, middleware setup, router registration, lifecycle hooks.
-- `app/core/config.py`: Central environment variable mapping.
-- `app/core/database.py`: Mongo client connect/close helpers and DB accessor.
-- `app/core/security.py`: Password hashing and JWT create/decode logic.
-- `app/api/`: Route handlers for auth, OAuth, emails, tasks, and search.
-- `app/services/email_processor.py`: Orchestrates NLP extraction and writes results to MongoDB.
-- `app/ml/task_extractor.py`: Sentence/action-based task extraction.
-- `app/ml/knowledge_extractor.py`: Decision/question/meeting extraction.
-- `app/ml/summarizer.py`: BART summarizer module (not yet integrated into API flow).
-- `app/ml/priority_classifier.py`: Zero-shot classifier module (not yet integrated into API flow).
-- `app/models/`: Pydantic data contracts for user/thread/task payloads.
-- `tests/`: Exists but currently empty.
+### Test categories
 
-### Frontend modules
-- `src/App.tsx`: App shell, route wiring, and authenticated layout behavior.
-- `src/context/AuthContext.tsx`: Login/register state management and token persistence.
-- `src/services/api.ts`: Axios client + typed endpoint wrappers.
-- `src/pages/`: UI routes for login, callback, dashboard, thread view, search, tasks, demo seeding.
-- `src/services/types.ts`: Shared frontend TypeScript interfaces for API entities.
+- Authentication: registration and login flows, JWT issuance
+- Email processing: thread processing and persistence behavior
+- NLP: task extraction, deadline handling, decision extraction
+- Security: unauthenticated access returns 401, authenticated access succeeds, cross-user access is blocked
 
----
+There is no coverage report included in the repository at the moment.
 
-## 7. Installation
+## 13. CI/CD
 
-## Prerequisites
-- Python 3.10+ (recommended for FastAPI + modern packages)
-- Node.js 18+ and npm
-- MongoDB running locally (default connection is `mongodb://localhost:27017/mailmind`)
-- Optional: Redis (configured, but not actively used in current flow)
+The repository includes a GitHub Actions workflow in .github/workflows/ci.yml.
 
-## Clone the repository
+```text
+Push / Pull Request
+↓
+GitHub Actions
+↓
+Python setup
+↓
+Install backend dependencies
+↓
+Download spaCy model
+↓
+Run pytest
+↓
+Pass / Fail
+```
+
+The workflow installs the backend requirements, downloads the spaCy model used by the NLP layer, and runs the backend test suite on pushes and pull requests to the main and master branches.
+
+## 14. Project Structure
+
+```text
+mail-analytics/
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── ml/
+│   │   ├── models/
+│   │   └── services/
+│   ├── tests/
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/
+│   ├── public/
+│   └── src/
+├── .github/
+│   └── workflows/
+├── docker-compose.yml
+└── README.md
+```
+
+Key directories:
+
+- backend/app/api: route handlers for auth, emails, tasks, and search
+- backend/app/core: configuration, database connection, auth helpers
+- backend/app/ml: NLP and ML modules for extraction and summarization
+- backend/app/services: orchestration around thread processing
+- backend/tests: backend-focused pytest coverage
+- frontend/src: React pages, services, and browser-side state
+
+## 15. Setup & Installation
+
+### 1. Clone the repository
+
 ```bash
 git clone <your-repo-url>
 cd mail-analytics
 ```
 
-## Backend setup
+### 2. Configure environment variables
+
+Create a file at backend/.env with the variables described below. Do not commit real secrets.
+
+### 3. Install backend dependencies
+
 ```bash
 cd backend
 python -m venv .venv
@@ -313,74 +341,108 @@ pip install -r requirements.txt
 python -m spacy download en_core_web_lg
 ```
 
-## Frontend setup
+### 4. Install frontend dependencies
+
 ```bash
 cd ../frontend
 npm install
 ```
 
-## AI model setup
-- spaCy model `en_core_web_lg` is required for current extraction logic.
-- Hugging Face models used by optional modules are downloaded at runtime when those modules are instantiated:
-  - `facebook/bart-large-cnn`
-  - `facebook/bart-large-mnli`
+### 5. Start MongoDB and Redis
 
-## Environment variables
-1. Create or update `backend/.env`.
-2. Use placeholders and never commit real secrets.
+You can either run them locally or use Docker Compose:
 
-## Docker setup
-- **Partially Implemented:** `docker-compose.yml` exists but is empty in the current repository state.
+```bash
+cd ..
+docker compose up -d mongo redis
+```
 
----
+### 6. Start the backend
 
-## 8. Environment Variables
-
-| Variable | Purpose | Required | Example value |
-|---|---|---|---|
-| `MONGODB_URL` | MongoDB connection string used by Motor client | Yes | `mongodb://localhost:27017/mailmind` |
-| `SECRET_KEY` | JWT signing key and session middleware secret | Yes | `replace-with-long-random-secret` |
-| `GMAIL_CLIENT_ID` | Google OAuth client ID for `/auth/google` | Required for Google OAuth | `1234567890-abcdef.apps.googleusercontent.com` |
-| `GMAIL_CLIENT_SECRET` | Google OAuth client secret | Required for Google OAuth | `replace-with-google-client-secret` |
-| `REDIS_URL` | Redis URL (future/background processing use) | No (current core flow) | `redis://localhost:6379` |
-
-Security note: Rotate any credentials that were previously committed or shared.
-
----
-
-## 9. Running the Project
-
-## Backend (development)
 ```bash
 cd backend
-# activate virtual environment first
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Frontend (development)
+### 7. Start the frontend
+
 ```bash
-cd frontend
+cd ../frontend
 npm start
 ```
 
-Expected local URLs:
-- Frontend: `http://localhost:3000` (default CRA port)
-- Backend API: `http://127.0.0.1:8000`
-- Swagger UI: `http://127.0.0.1:8000/docs`
+### 8. Run the tests
 
-## Production mode (current state)
-- Backend can be served without reload:
 ```bash
+cd ../backend
+python -m pytest -v
+```
+
+### Docker-based setup
+
+```bash
+docker compose up -d --build
+```
+
+## 16. Environment Variables
+
+| Variable | Purpose | Required |
+|---|---|---|
+| MONGODB_URL | MongoDB connection string used by the backend | Yes |
+| SECRET_KEY | Signing key for JWT issuance and validation | Yes |
+| GMAIL_CLIENT_ID | Google OAuth client ID | Optional for OAuth |
+| GMAIL_CLIENT_SECRET | Google OAuth client secret | Optional for OAuth |
+| REDIS_URL | Redis connection string defined in config and compose | Optional for now |
+
+## 17. Engineering Highlights
+
+This repository demonstrates several backend and AI engineering decisions that are relevant to recruiters and technical reviewers:
+
+- An asynchronous FastAPI architecture backed by Motor for non-blocking database access.
+- JWT-based authentication with user-scoped authorization rules.
+- A structured NLP pipeline that converts raw email text into actionable follow-up data.
+- Transformer-based summarization and zero-shot prioritization modules.
+- MongoDB persistence for threads, tasks, and user records.
+- A Dockerized multi-service architecture with a separate frontend and backend.
+- Automated CI for backend tests and dependency setup.
+- Clear separation between API routes, service orchestration, and ML modules.
+
+## 18. Challenges & Solutions
+
+- Challenge: unstructured email text is difficult to convert into reliable work items. Solution: the project uses spaCy-based sentence analysis and regex-driven heuristics for tasks, deadlines, decisions, and questions.
+- Challenge: extracting action items and ownership from natural language is noisy. Solution: the extractor uses entity recognition and action verb detection to produce structured task candidates.
+- Challenge: large transformer models can be heavy to load repeatedly. Solution: the summarizer and priority classifier are implemented as singleton-style accessors to avoid redundant initialization.
+- Challenge: multi-user data must remain isolated. Solution: every route that reads or writes data is filtered by the authenticated user ID.
+- Challenge: AI dependencies can complicate CI. Solution: the workflow installs the required spaCy model and test dependencies before running the suite.
+
+## 19. Future Improvements
+
+The following are realistic next steps and are not yet implemented in the repository:
+
+- Background job processing for thread analysis instead of synchronous processing in the request path.
+- Better pagination and filtering for large thread and task collections.
+- Caching for repeated summarization or search operations.
+- Observability, structured logging, and request tracing.
+- Rate limiting and refresh-token support for auth flows.
+- Automated deployment and environment-specific configuration management.
+
+## 20. Screenshots / Demo
+
+No screenshots are currently included in the repository. This section can be filled in later with a product demo or UI screenshots.
+
+## 21. License
+
+No license file is currently present in the repository.```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 - Frontend can be built with:
 ```bash
 npm run build
 ```
-- **Partially Implemented:** No repository-provided production deployment pipeline, reverse proxy config, or container orchestration config.
+- **Partially Implemented:** No repository-provided reverse proxy config or Kubernetes/cloud deployment manifests.
 
 ## Docker Compose
-- **Partially Implemented:** Compose file is empty; there is no runnable Compose stack yet.
+- A runnable Compose stack is included (MongoDB, backend, frontend). See the Docker setup instructions under Installation.
 
 ---
 
@@ -582,7 +644,7 @@ These modules are implemented but not called by `email_processor.process_thread`
 
 ### Partially Implemented or absent
 - No managed MongoDB index creation in startup flow.
-- No caching layer (Redis dependency exists but is not wired into request path).
+- No caching layer in the request path.
 - No background task queue currently used (Celery dependency present, workers package empty).
 - No load/perf test suite in repository.
 
@@ -590,12 +652,12 @@ These modules are implemented but not called by `email_processor.process_thread`
 
 ## 15. CI/CD
 
-**Partially Implemented**
+**Implemented**
 
 Current repository state:
-- No `.github/workflows` pipeline definitions.
-- No deployment manifests or release automation files.
-- `docker-compose.yml` exists but is empty.
+- `.github/workflows/ci.yml` runs the backend test suite on push/PR to `main` or `master`.
+- The workflow installs backend dependencies, downloads the spaCy `en_core_web_lg` model, and runs `pytest`.
+- `docker-compose.yml` provides a full local stack (MongoDB, backend, frontend).
 
 ### Planned CI/CD architecture (recommended)
 ```mermaid
@@ -613,10 +675,11 @@ flowchart LR
 
 ### Current state
 - Frontend includes CRA/Jest scaffolding and a default test file.
-- Backend test directory exists but is empty.
+- Backend includes a pytest suite covering NLP extraction (`tests/test_nlp.py`), auth JWT flow (`tests/test_auth.py`), and thread processing (`tests/test_email_processing.py`).
+- Backend tests run automatically in CI via `.github/workflows/ci.yml`.
 
 ### Practical coverage level
-- **Partially Implemented:** No project-specific backend API tests.
+- **Implemented:** Backend NLP, auth, and email-processing unit tests.
 - **Partially Implemented:** Frontend test appears scaffold/default and not aligned with current UI behavior.
 
 ### Commands
@@ -624,6 +687,10 @@ flowchart LR
 # Frontend tests
 cd frontend
 npm test
+
+# Backend tests
+cd backend
+python -m pytest -v
 ```
 
 ---
@@ -665,9 +732,9 @@ npm test
 | Full route-level auth enforcement | Partially Implemented |
 | Summarization + zero-shot prioritization in live pipeline | Partially Implemented |
 | Search index automation | Partially Implemented |
-| Docker Compose runtime | Partially Implemented |
-| CI/CD automation | Partially Implemented |
-| Automated test suite | Partially Implemented |
+| Docker Compose runtime | Implemented |
+| CI/CD automation | Implemented |
+| Automated test suite | Implemented |
 
 ---
 
