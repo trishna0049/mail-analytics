@@ -19,3 +19,4 @@ itsdangerous
 authlib
 python-multipart
 pytest
+httpx
